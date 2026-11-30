@@ -1,0 +1,19 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Admin | La'Dream Kitchen</title><link rel="stylesheet" href="/styles.css"></head>
+<body><header class="portal-header"><a class="brand" href="/"><img src="/assets/ladream-kitchen-logo.jpg" alt=""><span>La'Dream Kitchen<small>ADMINISTRATION</small></span></a><button id="logout" class="button button-outline button-small">Sign out</button></header>
+<main class="portal-main admin-main"><div class="welcome-row"><div><p class="eyebrow">MANAGE YOUR ONLINE CLASSES</p><h1>Administrator dashboard</h1><p>Create student logins and publish lessons for your classes.</p></div></div>
+<div class="admin-grid">
+<section class="panel"><h2>Create student account</h2><form id="studentForm" class="stack-form">
+<label>Student full name<input name="fullName" required></label><label>Username<input name="username" required></label><label>Temporary password<input name="password" minlength="10" required><small>At least 10 characters. Share it privately with the student.</small></label>
+<label>Class<select name="classType" required><option value="veg">Vegetarian</option><option value="nonveg">Non-Vegetarian</option><option value="both">Combined – both classes</option></select></label>
+<div class="two-col"><label>Start date<input name="startsAt" type="date"></label><label>Expiry date<input name="expiresAt" type="date" required></label></div>
+<button class="button" type="submit">Create student</button><p id="studentMessage" class="message"></p></form></section>
+<section class="panel"><h2>Publish a lesson</h2><form id="lessonForm" class="stack-form" enctype="multipart/form-data">
+<label>Lesson title<input name="title" required></label><label>Lesson category<select name="category"><option value="veg">Vegetarian</option><option value="nonveg">Non-Vegetarian</option></select></label>
+<label>Short description<textarea name="description" rows="2"></textarea></label><label>Recipe notes / instructions<textarea name="recipeText" rows="5" placeholder="Ingredients and preparation instructions…"></textarea></label>
+<label>Recipe card image<input name="card" type="file" accept="image/*"><small>Optional image, maximum 8 MB. Students can view it in their portal.</small></label>
+<label>Video URL<input name="videoUrl" type="url" placeholder="Paste Cloudflare Stream or video link"></label>
+<button class="button" type="submit">Publish lesson</button><p id="lessonMessage" class="message"></p></form></section>
+</div>
+<section class="panel list-panel"><div class="panel-heading"><h2>Student accounts</h2><button id="refresh" class="button button-outline button-small">Refresh list</button></div><div class="table-wrap"><table><thead><tr><th>Student</th><th>Username</th><th>Class</th><th>Expires</th><th>Status</th><th>Action</th></tr></thead><tbody id="students"></tbody></table></div><p id="listMessage" class="message"></p></section>
+<section class="panel list-panel"><h2>Published lessons</h2><div id="lessonsList" class="admin-lessons"></div></section>
+</main><script src="/admin.js"></script></body></html>
