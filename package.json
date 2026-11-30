@@ -1,0 +1,14 @@
+{
+  "name": "ladream-kitchen-online-classes",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "db:local": "wrangler d1 migrations apply ladream-kitchen-db --local",
+    "db:remote": "wrangler d1 migrations apply ladream-kitchen-db --remote"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}

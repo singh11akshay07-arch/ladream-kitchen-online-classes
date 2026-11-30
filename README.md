@@ -1,2 +1,79 @@
-# ladream-kitchen-online-classes
-La’Dream Kitchen by Jenny – Online Cooking Classes &amp; Student Learning Portal. A platform for managing students, sharing recipe cards and cooking video lessons.
+# La'Dream Kitchen Online Classes
+
+A Cloudflare Workers + D1 + R2 starter project for a private cooking-class learning portal.
+
+## Included
+- Public landing page and contact/registration enquiry details.
+- Individual student accounts created by the administrator (no public student self-registration).
+- Three access groups: Vegetarian, Non-Vegetarian, and Combined.
+- Individual account expiry dates, enforced by the API.
+- Recipe-card images displayed in the portal (no download button).
+- Lesson videos added by the administrator as a video URL (for example, a Cloudflare Stream playback URL).
+- Admin dashboard to create students, publish lessons, and manage access.
+- Responsive mobile-first design using the supplied original logo.
+
+## Before deployment
+This is a working starter, not a completed commercial launch. Configure the Cloudflare resources and secrets below, test with sample accounts, and replace the sample contact details with the correct La'Dream Kitchen contact information.
+
+### 1. Create Cloudflare resources
+From the project directory, using Wrangler:
+```bash
+npx wrangler d1 create ladream-kitchen-db
+npx wrangler r2 bucket create ladream-kitchen-cards
+```
+Copy the D1 database ID into `wrangler.toml`.
+
+### 2. Configure `wrangler.toml`
+Replace `REPLACE_WITH_YOUR_D1_DATABASE_ID` with the database ID returned by Cloudflare. Ensure the Worker name is unique in your Cloudflare account.
+
+### 3. Create the database tables
+```bash
+npx wrangler d1 migrations apply ladream-kitchen-db --remote
+```
+
+### 4. Add secrets
+Set a long, random setup key. You will use it only once to create the first administrator:
+```bash
+npx wrangler secret put ADMIN_SETUP_KEY
+```
+You can also add optional contact details as plain text variables in `wrangler.toml`, or edit the public page.
+
+### 5. Deploy
+```bash
+npm install
+npx wrangler deploy
+```
+The site is served from the `public` folder through the Workers Assets binding.
+
+### 6. Create the first administrator
+After deployment, send a POST request to:
+`https://YOUR-WORKER-URL/api/setup-admin`
+
+JSON body:
+```json
+{
+  "setupKey": "THE_ADMIN_SETUP_KEY_YOU_SET",
+  "fullName": "La'Dream Kitchen Administrator",
+  "username": "your-admin-username",
+  "password": "A-strong-password"
+}
+```
+This endpoint creates only the first admin. It will refuse to create another if an admin already exists. Keep the setup key private; remove it with `npx wrangler secret delete ADMIN_SETUP_KEY` after the first admin is created.
+
+You can use a REST client such as the Thunder Client extension or an API client to send this one-time request. Do not put the setup key in a public web page or GitHub repository.
+
+## How to use
+1. Sign in at `/login.html` using the administrator account.
+2. Open `/admin.html`.
+3. Create each student and select Vegetarian, Non-Vegetarian, or Combined.
+4. Set the student's expiry date.
+5. Add a lesson: choose a category, enter a title and recipe text, upload a recipe-card image, and paste the video playback URL.
+6. Students sign in at `/login.html` and see lessons allowed by their class and active account dates.
+
+## Important notes
+- Students cannot self-register.
+- A student's account is blocked after its expiry date. The account and learning history remain in D1 so the administrator can extend the expiry date.
+- Recipe cards are served through authenticated API requests and the student interface has no download control. This discourages casual downloading but cannot prevent screenshots or all browser-level saving.
+- Video playback uses a URL you provide. For reliable protected playback, use Cloudflare Stream with signed URLs and configure token generation before sharing paid lessons. A public/unlisted video URL can be copied by a student.
+- For stronger production protection, add rate limiting, audit logs, backups, email/password reset workflow, and signed video playback.
+- Never commit real secrets, student passwords, or private data to GitHub.
