@@ -10,7 +10,7 @@ run_worker_first = ["/api/*"]
 [[d1_databases]]
 binding = "DB"
 database_name = "ladream-kitchen-db"
-database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+database_id = "a5841453-852b-43d4-b444-28dd5810dd75"
 migrations_dir = "migrations"
 
 [[r2_buckets]]
