@@ -3,35 +3,40 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Administrator Setup</title>
+<title>Jenny - Administrator Setup</title>
 </head>
 <body>
+
 <h2>La'Dream Kitchen – Administrator Setup</h2>
 
 <form id="setupForm">
-  <p>Setup Security Key</p>
-  <input id="setupKey" type="password" required>
+<p>Setup Security Key</p>
+<input id="setupKey" type="password" required>
 
-  <p>Administrator Name</p>
-  <input id="fullName" value="Jenny" required>
+<p>Administrator Name</p>
+<input id="fullName" value="Jenny" required>
 
-  <p>Username</p>
-  <input id="username" value="JennyAdmin" required>
+<p>Username</p>
+<input id="username" value="JennyAdmin" required>
 
-  <p>Create Password (minimum 12 characters)</p>
-  <input id="password" type="password" minlength="12" required>
+<p>Create Password (minimum 12 characters)</p>
+<input id="password" type="password" minlength="12" required>
 
-  <p><button type="submit">Create Administrator</button></p>
+<p><button id="submitBtn" type="submit">Create Administrator</button></p>
 </form>
 
-<p id="result"></p>
+<p id="result">Ready to create administrator.</p>
 
 <script>
-document.getElementById("setupForm").onsubmit = async function(e) {
+const form = document.getElementById("setupForm");
+const result = document.getElementById("result");
+const button = document.getElementById("submitBtn");
+
+form.addEventListener("submit", async function(e) {
   e.preventDefault();
 
-  const result = document.getElementById("result");
   result.textContent = "Creating account...";
+  button.disabled = true;
 
   try {
     const response = await fetch("/api/setup-admin", {
@@ -41,16 +46,3 @@ document.getElementById("setupForm").onsubmit = async function(e) {
         setupKey: document.getElementById("setupKey").value,
         fullName: document.getElementById("fullName").value,
         username: document.getElementById("username").value,
-        password: document.getElementById("password").value
-      })
-    });
-
-    const data = await response.json();
-    result.textContent = data.message || data.error || "Please check the result.";
-  } catch {
-    result.textContent = "Something went wrong. Please try again.";
-  }
-};
-</script>
-</body>
-</html>
