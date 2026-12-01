@@ -1,52 +1,181 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Jenny - Administrator Setup</title>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>La'Dream Kitchen - Administrator Setup</title>
+
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f8f4ec;
+      padding: 20px;
+      color: #333;
+    }
+
+    .container {
+      max-width: 450px;
+      margin: 30px auto;
+      background: white;
+      padding: 25px;
+      border-radius: 12px;
+      box-shadow: 0 3px 15px rgba(0,0,0,0.1);
+    }
+
+    h2 {
+      color: #a98235;
+      text-align: center;
+    }
+
+    label {
+      display: block;
+      margin-top: 15px;
+      font-weight: bold;
+    }
+
+    input {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 12px;
+      margin-top: 6px;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+      font-size: 16px;
+    }
+
+    button {
+      width: 100%;
+      padding: 14px;
+      margin-top: 22px;
+      background: #a98235;
+      color: white;
+      border: none;
+      border-radius: 6px;
+      font-size: 16px;
+      font-weight: bold;
+    }
+
+    button:disabled {
+      opacity: 0.6;
+    }
+
+    #result {
+      margin-top: 18px;
+      padding: 12px;
+      background: #f4f0e8;
+      border-radius: 6px;
+      overflow-wrap: anywhere;
+    }
+  </style>
 </head>
+
 <body>
 
-<h2>La'Dream Kitchen – Administrator Setup</h2>
+<div class="container">
 
-<form id="setupForm">
-<p>Setup Security Key</p>
-<input id="setupKey" type="password" required>
+  <h2>La'Dream Kitchen</h2>
+  <h3>Administrator Setup</h3>
 
-<p>Administrator Name</p>
-<input id="fullName" value="Jenny" required>
+  <form id="setupForm">
 
-<p>Username</p>
-<input id="username" value="JennyAdmin" required>
+    <label for="setupKey">Setup Security Key</label>
+    <input
+      id="setupKey"
+      type="password"
+      required
+      autocomplete="off"
+    >
 
-<p>Create Password (minimum 12 characters)</p>
-<input id="password" type="password" minlength="12" required>
+    <label for="fullName">Administrator Name</label>
+    <input
+      id="fullName"
+      type="text"
+      value="Jenny"
+      required
+    >
 
-<p>
-<button id="submitBtn" type="button" onclick="createAdmin()">
-Create Administrator
-</button>
-</p>
-</form>
+    <label for="username">Username</label>
+    <input
+      id="username"
+      type="text"
+      value="JennyAdmin"
+      required
+    >
 
-<p id="result">Ready to create administrator.</p>
+    <label for="password">Create Password (minimum 12 characters)</label>
+    <input
+      id="password"
+      type="password"
+      minlength="12"
+      required
+      autocomplete="new-password"
+    >
+
+    <button id="submitBtn" type="submit">
+      Create Administrator
+    </button>
+
+  </form>
+
+  <p id="result">Ready to create administrator.</p>
+
+</div>
 
 <script>
 const form = document.getElementById("setupForm");
 const result = document.getElementById("result");
 const button = document.getElementById("submitBtn");
 
-form.addEventListener("submit", async function(e) {
-  e.preventDefault();
+form.addEventListener("submit", async function(event) {
 
-  result.textContent = "Creating account...";
+  event.preventDefault();
+
+  result.textContent = "Connecting to Cloudflare...";
   button.disabled = true;
+  button.textContent = "Please wait...";
+
+  const details = {
+    setupKey: document.getElementById("setupKey").value,
+    fullName: document.getElementById("fullName").value.trim(),
+    username: document.getElementById("username").value.trim(),
+    password: document.getElementById("password").value
+  };
 
   try {
+
     const response = await fetch("/api/setup-admin", {
       method: "POST",
-      headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({
-        setupKey: document.getElementById("setupKey").value,
-        fullName: document.getElementById("fullName").value,
-        username: document.getElementById("username").value,
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify(details)
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      result.textContent =
+        "Error: " + (data.message || data.error || "Administrator creation failed.");
+    } else {
+      result.textContent =
+        data.message || "Administrator created successfully!";
+      form.reset();
+    }
+
+  } catch (error) {
+
+    result.textContent =
+      "Connection error: " + error.message;
+
+  } finally {
+
+    button.disabled = false;
+    button.textContent = "Create Administrator";
+
+  }
+
+});
+</script>
+
+</body>
+</html>
