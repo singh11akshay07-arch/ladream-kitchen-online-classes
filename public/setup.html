@@ -22,7 +22,12 @@
 <p>Create Password (minimum 12 characters)</p>
 <input id="password" type="password" minlength="12" required>
 
-<p><button id="submitBtn" type="submit">Create Administrator</button></p>
+<p>
+<button id="submitBtn" type="button"
+onclick="document.getElementById('result').textContent='BUTTON IS WORKING';">
+Create Administrator
+</button>
+</p>
 </form>
 
 <p id="result">Ready to create administrator.</p>
