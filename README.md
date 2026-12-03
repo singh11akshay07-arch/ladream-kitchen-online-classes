@@ -77,3 +77,17 @@ You can use a REST client such as the Thunder Client extension or an API client 
 - Video playback uses a URL you provide. For reliable protected playback, use Cloudflare Stream with signed URLs and configure token generation before sharing paid lessons. A public/unlisted video URL can be copied by a student.
 - For stronger production protection, add rate limiting, audit logs, backups, email/password reset workflow, and signed video playback.
 - Never commit real secrets, student passwords, or private data to GitHub.
+
+
+## Update: five class categories and student management
+
+Before deploying this update, apply the new D1 migration once:
+`npx wrangler d1 execute ladream-kitchen-db --remote --file=migrations/0002_class_categories.sql`
+
+This migration adds class-category columns and backfills existing records. It does not delete existing students, sessions, lessons, or recipe cards.
+
+Then deploy the Worker and upload the updated public files. Keep the existing D1 database and R2 bucket bindings. Do not create a new database or bucket.
+
+Student categories: Vegetarian, Non-Vegetarian, Combined Cooking, Festive Cooking, and Diwali Cooking. Combined Cooking students can view Vegetarian, Non-Vegetarian, and Combined lessons. Festive and Diwali students see their respective category lessons.
+
+The admin dashboard supports editing student name, username, class category, start/expiry dates, and password; activating/deactivating; and deleting student accounts.
