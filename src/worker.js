@@ -49,7 +49,7 @@ async function currentUser(request, env) {
   if (!token) return null;
   const tokenHash = await sha256(token);
   const row = await env.DB.prepare(`
-    SELECT u.id, u.full_name, u.username, u.role, u.class_type, u.starts_at, u.expires_at, u.active,
+    SELECT u.id, u.full_name, u.username, u.role, u.class_type, u.class_category, u.starts_at, u.expires_at, u.active,
            s.expires_at AS session_expires
     FROM sessions s JOIN users u ON u.id=s.user_id
     WHERE s.token_hash=? AND s.expires_at > datetime('now')
@@ -70,7 +70,7 @@ async function bodyJson(request) {
 function safeUser(row) {
   return {
     id: row.id, fullName: row.full_name, username: row.username, role: row.role,
-    classType: row.class_type, startsAt: row.starts_at, expiresAt: row.expires_at,
+    classType: row.class_type, classCategory: row.class_category || ({veg:"vegetarian",nonveg:"nonveg",both:"combined"}[row.class_type] || "vegetarian"), startsAt: row.starts_at, expiresAt: row.expires_at,
     active: !!row.active
   };
 }
@@ -127,26 +127,28 @@ async function handleApi(request, env) {
   }
   if (!user || user.expired) return json({ error: "Please sign in with an active account." }, 401);
 
+
   if (path === "/api/students" && method === "GET") {
     if (!requireAdmin(user)) return json({ error: "Administrator access required." }, 403);
-    const rows = await env.DB.prepare("SELECT id,full_name,username,role,class_type,starts_at,expires_at,active,created_at FROM users WHERE role='student' ORDER BY full_name").all();
+    const rows = await env.DB.prepare("SELECT id,full_name,username,role,class_type,class_category,starts_at,expires_at,active,created_at FROM users WHERE role='student' ORDER BY full_name").all();
     return json({ students: rows.results.map(safeUser) });
   }
 
   if (path === "/api/students" && method === "POST") {
     if (!requireAdmin(user)) return json({ error: "Administrator access required." }, 403);
     const data = await bodyJson(request);
-    const classType = String(data.classType || "");
-    if (!data.fullName || !data.username || !data.password || !["veg","nonveg","both"].includes(classType) ||
+    const classCategory = String(data.classCategory || "vegetarian");
+    const legacyType = ({vegetarian:"veg",nonveg:"nonveg",combined:"both",festive:"both",diwali:"both"})[classCategory];
+    if (!data.fullName || !data.username || !data.password || !legacyType ||
         !data.expiresAt || String(data.password).length < 10) {
       return json({ error: "Complete all fields. Student passwords must be at least 10 characters." }, 400);
     }
     const studentId = id();
     try {
-      await env.DB.prepare(`INSERT INTO users (id,full_name,username,password_hash,role,class_type,starts_at,expires_at,active)
-        VALUES (?,?,?,?, 'student',?,?,?,1)`)
+      await env.DB.prepare(`INSERT INTO users (id,full_name,username,password_hash,role,class_type,class_category,starts_at,expires_at,active)
+        VALUES (?,?,?,?, 'student',?,?,?,?,1)`)
         .bind(studentId, String(data.fullName).trim(), String(data.username).trim(), await hashPassword(String(data.password)),
-          classType, data.startsAt || new Date().toISOString().slice(0,10), data.expiresAt).run();
+          legacyType, classCategory, data.startsAt || new Date().toISOString().slice(0,10), data.expiresAt).run();
     } catch (e) {
       return json({ error: "Could not create student. The username may already be in use." }, 409);
     }
@@ -157,26 +159,51 @@ async function handleApi(request, env) {
   if (studentMatch && method === "PATCH") {
     if (!requireAdmin(user)) return json({ error: "Administrator access required." }, 403);
     const data = await bodyJson(request);
-    const student = await env.DB.prepare("SELECT id FROM users WHERE id=? AND role='student'").bind(studentMatch[1]).first();
+    const student = await env.DB.prepare("SELECT id,class_type,class_category FROM users WHERE id=? AND role='student'").bind(studentMatch[1]).first();
     if (!student) return json({ error: "Student not found." }, 404);
-    const allowedClass = !data.classType || ["veg","nonveg","both"].includes(data.classType);
-    if (!allowedClass) return json({ error: "Invalid class type." }, 400);
-    await env.DB.prepare(`UPDATE users SET
-      expires_at=COALESCE(?,expires_at),
-      class_type=COALESCE(?,class_type),
-      active=COALESCE(?,active)
-      WHERE id=? AND role='student'`)
-      .bind(data.expiresAt || null, data.classType || null,
-        typeof data.active === "boolean" ? (data.active ? 1 : 0) : null, studentMatch[1]).run();
+    const updates = [];
+    const values = [];
+    if (data.fullName !== undefined) { if (!String(data.fullName).trim()) return json({error:"Name cannot be blank."},400); updates.push("full_name=?"); values.push(String(data.fullName).trim()); }
+    if (data.username !== undefined) { if (!String(data.username).trim()) return json({error:"Username cannot be blank."},400); updates.push("username=?"); values.push(String(data.username).trim()); }
+    if (data.password !== undefined && data.password !== "") { if (String(data.password).length < 10) return json({error:"Password must be at least 10 characters."},400); updates.push("password_hash=?"); values.push(await hashPassword(String(data.password))); }
+    if (data.classCategory !== undefined) {
+      const legacy = ({vegetarian:"veg",nonveg:"nonveg",combined:"both",festive:"both",diwali:"both"})[data.classCategory];
+      if (!legacy) return json({error:"Invalid class category."},400);
+      updates.push("class_category=?"); values.push(data.classCategory);
+      updates.push("class_type=?"); values.push(legacy);
+    }
+    for (const [key,col] of [["startsAt","starts_at"],["expiresAt","expires_at"]]) {
+      if (data[key] !== undefined) { if (data[key] && !/^\d{4}-\d{2}-\d{2}$/.test(data[key])) return json({error:"Dates must use YYYY-MM-DD."},400); updates.push(`${col}=?`); values.push(data[key] || null); }
+    }
+    if (typeof data.active === "boolean") { updates.push("active=?"); values.push(data.active ? 1 : 0); }
+    if (updates.length) {
+      values.push(studentMatch[1]);
+      try { await env.DB.prepare(`UPDATE users SET ${updates.join(",")} WHERE id=? AND role='student'`).bind(...values).run(); }
+      catch (e) { return json({error:"Could not update student. The username may already be in use."},409); }
+    }
     return json({ message: "Student updated." });
   }
 
+  if (studentMatch && method === "DELETE") {
+    if (!requireAdmin(user)) return json({ error: "Administrator access required." }, 403);
+    await env.DB.prepare("DELETE FROM users WHERE id=? AND role='student'").bind(studentMatch[1]).run();
+    return json({ message: "Student deleted." });
+  }
+
+
   if (path === "/api/lessons" && method === "GET") {
     const rows = requireAdmin(user)
-      ? await env.DB.prepare("SELECT id,title,category,description,recipe_text,video_url,card_key,published,created_at FROM lessons ORDER BY created_at DESC").all()
-      : await env.DB.prepare(`SELECT id,title,category,description,recipe_text,video_url,card_key,published,created_at
-          FROM lessons WHERE published=1 AND (category='${user.class_type === "veg" ? "veg" : user.class_type === "nonveg" ? "nonveg" : "both"}' OR ?='both')
-          ORDER BY created_at DESC`).bind(user.class_type).all();
+      ? await env.DB.prepare("SELECT id,title,category,class_category,description,recipe_text,video_url,card_key,published,created_at FROM lessons ORDER BY created_at DESC").all()
+      : await env.DB.prepare(`SELECT id,title,category,class_category,description,recipe_text,video_url,card_key,published,created_at
+          FROM lessons WHERE published=1 AND (
+            class_category=? OR
+            (?='combined' AND class_category IN ('vegetarian','nonveg','combined')) OR
+            (class_category='' AND (?='vegetarian' AND category='veg')) OR
+            (class_category='' AND (?='nonveg' AND category='nonveg')) OR
+            (class_category='' AND ?='combined')
+          ) ORDER BY created_at DESC`)
+          .bind(user.class_category || ({veg:"vegetarian",nonveg:"nonveg",both:"combined"}[user.class_type] || "vegetarian"),
+            user.class_category || "", user.class_category || "", user.class_category || "", user.class_category || "").all();
     return json({ lessons: rows.results });
   }
 
@@ -184,8 +211,9 @@ async function handleApi(request, env) {
     if (!requireAdmin(user)) return json({ error: "Administrator access required." }, 403);
     const form = await request.formData();
     const title = String(form.get("title") || "").trim();
-    const category = String(form.get("category") || "");
-    if (!title || !["veg","nonveg"].includes(category)) return json({ error: "A title and valid lesson category are required." }, 400);
+    const classCategory = String(form.get("classCategory") || "vegetarian");
+    const legacyCategory = ({vegetarian:"veg",nonveg:"nonveg",combined:"veg",festive:"veg",diwali:"veg"})[classCategory];
+    if (!title || !legacyCategory) return json({ error: "A title and valid lesson category are required." }, 400);
     const videoUrl = String(form.get("videoUrl") || "").trim();
     if (videoUrl) {
       try {
@@ -203,9 +231,9 @@ async function handleApi(request, env) {
       await env.CARDS.put(cardKey, card.stream(), { httpMetadata: { contentType: card.type } });
     }
     const lessonId = id();
-    await env.DB.prepare(`INSERT INTO lessons (id,title,category,description,recipe_text,video_url,card_key,published)
-      VALUES (?,?,?,?,?,?,?,1)`)
-      .bind(lessonId, title, category, String(form.get("description") || ""), String(form.get("recipeText") || ""),
+    await env.DB.prepare(`INSERT INTO lessons (id,title,category,class_category,description,recipe_text,video_url,card_key,published)
+      VALUES (?,?,?,?,?,?,?,?,1)`)
+      .bind(lessonId, title, legacyCategory, classCategory, String(form.get("description") || ""), String(form.get("recipeText") || ""),
         videoUrl, cardKey).run();
     return json({ message: "Lesson published.", id: lessonId }, 201);
   }
