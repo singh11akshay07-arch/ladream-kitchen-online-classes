@@ -91,3 +91,22 @@ Then deploy the Worker and upload the updated public files. Keep the existing D1
 Student categories: Vegetarian, Non-Vegetarian, Combined Cooking, Festive Cooking, and Diwali Cooking. Combined Cooking students can view Vegetarian, Non-Vegetarian, and Combined lessons. Festive and Diwali students see their respective category lessons.
 
 The admin dashboard supports editing student name, username, class category, start/expiry dates, and password; activating/deactivating; and deleting student accounts.
+
+
+## Monthly lesson access update
+
+This update adds month-specific lesson publishing and per-student month permissions.
+
+1. Back up the existing D1 database before deploying.
+2. Apply the new migration to the EXISTING database:
+   `npx wrangler d1 execute ladream-kitchen-db --remote --file=migrations/0003_monthly_lessons.sql`
+3. Deploy the updated Worker and public files.
+4. In the Admin Dashboard, create a lesson and choose its month.
+5. In Student Accounts, select **Manage months** and enter allowed months as `YYYY-MM`, separated by commas (for example `2026-12, 2027-01`).
+6. A student can see a month's lessons only when that month is granted to their account. Access remains until the administrator removes it or deactivates the account.
+
+Existing lessons without a month remain visible as legacy lessons so the update does not unexpectedly hide old content. New lessons require a month. Student expiry dates remain displayed for reference, but do not automatically remove access to already granted monthly lessons; administrators control access through the month permissions and account active switch.
+
+
+## Installable app (PWA) update
+This release includes a Progressive Web App manifest, app icons, service worker, install button, and an offline fallback page. Deploy the complete `public/` directory over HTTPS. On Android, open the website in Chrome and choose Install app (or use the Install App button). The service worker caches only static branding and stylesheet assets; API responses, student/admin pages, passwords, lessons, and private account data are never cached for offline use.
