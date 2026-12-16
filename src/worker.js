@@ -57,7 +57,7 @@ async function currentUser(request, env) {
   if (!row || !row.active) return null;
   if (row.role === "student") {
     const today = new Date().toISOString().slice(0, 10);
-    if ((row.starts_at && row.starts_at > today) || (row.expires_at && row.expires_at < today)) return { ...row, expired: true };
+    if (row.starts_at && row.starts_at > today) return { ...row, expired: true };
   }
   return row;
 }
@@ -70,7 +70,7 @@ async function bodyJson(request) {
 function safeUser(row) {
   return {
     id: row.id, fullName: row.full_name, username: row.username, role: row.role,
-    classType: row.class_type, startsAt: row.starts_at, expiresAt: row.expires_at,
+    classType: row.class_type, classCategory: row.class_category || row.class_type, startsAt: row.starts_at, expiresAt: row.expires_at,
     active: !!row.active
   };
 }
@@ -103,8 +103,8 @@ async function handleApi(request, env) {
     }
     if (user.role === "student") {
       const today = new Date().toISOString().slice(0, 10);
-      if ((user.starts_at && user.starts_at > today) || (user.expires_at && user.expires_at < today)) {
-        return json({ error: "Your account is not currently active. Please contact La'Dream Kitchen." }, 403);
+      if (user.starts_at && user.starts_at > today) {
+        return json({ error: "Your account is not yet active. Please contact La'Dream Kitchen." }, 403);
       }
     }
     const token = b64(crypto.getRandomValues(new Uint8Array(32)));
@@ -129,24 +129,25 @@ async function handleApi(request, env) {
 
   if (path === "/api/students" && method === "GET") {
     if (!requireAdmin(user)) return json({ error: "Administrator access required." }, 403);
-    const rows = await env.DB.prepare("SELECT id,full_name,username,role,class_type,starts_at,expires_at,active,created_at FROM users WHERE role='student' ORDER BY full_name").all();
+    const rows = await env.DB.prepare("SELECT id,full_name,username,role,class_type,class_category,starts_at,expires_at,active,created_at FROM users WHERE role='student' ORDER BY full_name").all();
     return json({ students: rows.results.map(safeUser) });
   }
 
   if (path === "/api/students" && method === "POST") {
     if (!requireAdmin(user)) return json({ error: "Administrator access required." }, 403);
     const data = await bodyJson(request);
-    const classType = String(data.classType || "");
-    if (!data.fullName || !data.username || !data.password || !["veg","nonveg","both"].includes(classType) ||
+    const classCategory = String(data.classCategory || data.classType || "");
+    const legacyType = ({vegetarian:"veg", nonveg:"nonveg", combined:"both", festive:"both", diwali:"both"})[classCategory];
+    if (!data.fullName || !data.username || !data.password || !legacyType ||
         !data.expiresAt || String(data.password).length < 10) {
       return json({ error: "Complete all fields. Student passwords must be at least 10 characters." }, 400);
     }
     const studentId = id();
     try {
-      await env.DB.prepare(`INSERT INTO users (id,full_name,username,password_hash,role,class_type,starts_at,expires_at,active)
-        VALUES (?,?,?,?, 'student',?,?,?,1)`)
+      await env.DB.prepare(`INSERT INTO users (id,full_name,username,password_hash,role,class_type,class_category,starts_at,expires_at,active)
+        VALUES (?,?,?,?, 'student',?,?,?,?,1)`)
         .bind(studentId, String(data.fullName).trim(), String(data.username).trim(), await hashPassword(String(data.password)),
-          classType, data.startsAt || new Date().toISOString().slice(0,10), data.expiresAt).run();
+          legacyType, classCategory, data.startsAt || new Date().toISOString().slice(0,10), data.expiresAt).run();
     } catch (e) {
       return json({ error: "Could not create student. The username may already be in use." }, 409);
     }
@@ -171,12 +172,39 @@ async function handleApi(request, env) {
     return json({ message: "Student updated." });
   }
 
+  const monthAccessMatch = path.match(/^\/api\/students\/([a-f0-9-]+)\/month-access$/);
+  if (monthAccessMatch && method === "GET") {
+    if (!requireAdmin(user)) return json({ error: "Administrator access required." }, 403);
+    const student = await env.DB.prepare("SELECT id FROM users WHERE id=? AND role='student'").bind(monthAccessMatch[1]).first();
+    if (!student) return json({ error: "Student not found." }, 404);
+    const rows = await env.DB.prepare("SELECT month_key FROM student_month_access WHERE student_id=? ORDER BY month_key").bind(student.id).all();
+    return json({ months: rows.results.map(r => r.month_key) });
+  }
+  if (monthAccessMatch && method === "PUT") {
+    if (!requireAdmin(user)) return json({ error: "Administrator access required." }, 403);
+    const student = await env.DB.prepare("SELECT id FROM users WHERE id=? AND role='student'").bind(monthAccessMatch[1]).first();
+    if (!student) return json({ error: "Student not found." }, 404);
+    const data = await bodyJson(request);
+    const months = Array.isArray(data.months) ? [...new Set(data.months.map(String))] : null;
+    if (!months || months.some(m => !/^\\d{4}-(0[1-9]|1[0-2])$/.test(m)) || months.length > 60)
+      return json({ error: "Choose valid months in YYYY-MM format." }, 400);
+    await env.DB.prepare("DELETE FROM student_month_access WHERE student_id=?").bind(student.id).run();
+    for (const month of months) {
+      await env.DB.prepare("INSERT INTO student_month_access (student_id,month_key) VALUES (?,?)").bind(student.id, month).run();
+    }
+    return json({ message: "Monthly lesson access updated.", months });
+  }
+
   if (path === "/api/lessons" && method === "GET") {
     const rows = requireAdmin(user)
-      ? await env.DB.prepare("SELECT id,title,category,description,recipe_text,video_url,card_key,published,created_at FROM lessons ORDER BY created_at DESC").all()
-      : await env.DB.prepare(`SELECT id,title,category,description,recipe_text,video_url,card_key,published,created_at
-          FROM lessons WHERE published=1 AND (category='${user.class_type === "veg" ? "veg" : user.class_type === "nonveg" ? "nonveg" : "both"}' OR ?='both')
-          ORDER BY created_at DESC`).bind(user.class_type).all();
+      ? await env.DB.prepare("SELECT id,title,category,class_category,description,recipe_text,video_url,card_key,published,month_key,created_at FROM lessons ORDER BY month_key DESC, created_at DESC").all()
+      : await env.DB.prepare(`SELECT id,title,category,class_category,description,recipe_text,video_url,card_key,published,month_key,created_at
+          FROM lessons
+          WHERE published=1
+            AND (class_category=? OR (?='combined' AND class_category IN ('vegetarian','nonveg','combined'))
+                 OR (class_category='' AND (category=? OR category='both' OR ?='both')))
+            AND (month_key IS NULL OR month_key IN (SELECT month_key FROM student_month_access WHERE student_id=?))
+          ORDER BY month_key DESC, created_at DESC`).bind(user.class_category || '', user.class_category || '', user.class_type, user.class_type, user.id).all();
     return json({ lessons: rows.results });
   }
 
@@ -185,7 +213,12 @@ async function handleApi(request, env) {
     const form = await request.formData();
     const title = String(form.get("title") || "").trim();
     const category = String(form.get("category") || "");
-    if (!title || !["veg","nonveg"].includes(category)) return json({ error: "A title and valid lesson category are required." }, 400);
+    const classCategory = String(form.get("classCategory") || category);
+    const monthKey = String(form.get("monthKey") || "");
+    const categoryMap = ({vegetarian:"veg",nonveg:"nonveg",combined:"both",festive:"both",diwali:"both"});
+    const lessonCategory = categoryMap[classCategory] || category;
+    if (!title || !["veg","nonveg","both"].includes(lessonCategory) || !/^\\d{4}-(0[1-9]|1[0-2])$/.test(monthKey))
+      return json({ error: "A title, valid class category and lesson month are required." }, 400);
     const videoUrl = String(form.get("videoUrl") || "").trim();
     if (videoUrl) {
       try {
@@ -203,9 +236,9 @@ async function handleApi(request, env) {
       await env.CARDS.put(cardKey, card.stream(), { httpMetadata: { contentType: card.type } });
     }
     const lessonId = id();
-    await env.DB.prepare(`INSERT INTO lessons (id,title,category,description,recipe_text,video_url,card_key,published)
-      VALUES (?,?,?,?,?,?,?,1)`)
-      .bind(lessonId, title, category, String(form.get("description") || ""), String(form.get("recipeText") || ""),
+    await env.DB.prepare(`INSERT INTO lessons (id,title,category,class_category,month_key,description,recipe_text,video_url,card_key,published)
+      VALUES (?,?,?,?,?,?,?,?,?,1)`)
+      .bind(lessonId, title, lessonCategory, classCategory, monthKey, String(form.get("description") || ""), String(form.get("recipeText") || ""),
         videoUrl, cardKey).run();
     return json({ message: "Lesson published.", id: lessonId }, 201);
   }
