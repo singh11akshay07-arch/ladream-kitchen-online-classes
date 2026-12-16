@@ -74,12 +74,49 @@ function safeUser(row) {
     active: !!row.active
   };
 }
+
 async function handleApi(request, env) {
   const url = new URL(request.url);
   const path = url.pathname;
   const method = request.method;
 
-  if (path === "/api/health" && method === "GET") return json({ ok: true, service: "La'Dream Kitchen Online Classes" });
+  if (path === "/api/health" && method === "GET") {
+    return json({ ok: true, service: "La'Dream Kitchen Online Classes" });
+  }
+
+  // TEMPORARY ADMIN PASSWORD RESET
+  if (path === "/api/reset-admin" && method === "POST") {
+    const data = await bodyJson(request);
+
+    if (!env.ADMIN_RESET_KEY ||
+        !constantTimeEqual(String(data.resetKey || ""), env.ADMIN_RESET_KEY)) {
+      return json({ error: "Invalid reset key." }, 403);
+    }
+
+    if (!data.password || String(data.password).length < 12) {
+      return json({ error: "Password must be at least 12 characters." }, 400);
+    }
+
+    const admin = await env.DB.prepare(
+      "SELECT id FROM users WHERE username=? COLLATE NOCASE AND role='admin'"
+    ).bind("JennyAdmin").first();
+
+    if (!admin) {
+      return json({ error: "Admin account not found." }, 404);
+    }
+
+    const passwordHash = await hashPassword(String(data.password));
+
+    await env.DB.prepare(
+      "UPDATE users SET password_hash=? WHERE id=? AND role='admin'"
+    ).bind(passwordHash, admin.id).run();
+
+    await env.DB.prepare(
+      "DELETE FROM sessions WHERE user_id=?"
+    ).bind(admin.id).run();
+
+    return json({ message: "Admin password successfully reset." });
+  }
 
   if (path === "/api/setup-admin" && method === "POST") {
     const data = await bodyJson(request);
