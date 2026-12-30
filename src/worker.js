@@ -248,15 +248,34 @@ async function handleApi(request, env) {
     if (!student) return json({ error: "Student not found." }, 404);
     const allowedClass = !data.classType || ["veg","nonveg","both"].includes(data.classType);
     if (!allowedClass) return json({ error: "Invalid class type." }, 400);
-    await env.DB.prepare(`UPDATE users SET
-      expires_at=COALESCE(?,expires_at),
-      class_type=COALESCE(?,class_type),
-      active=COALESCE(?,active), approval_status=COALESCE(?,approval_status)
-      WHERE id=? AND role='student'`)
-      .bind(data.expiresAt || null, data.classType || null,
-        typeof data.active === "boolean" ? (data.active ? 1 : 0) : null,
-        data.approvalStatus === "approved" ? "approved" : null, studentMatch[1]).run();
-    return json({ message: "Student updated." });
+    const validDate = value => {
+      if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+      const parsed = new Date(`${value}T00:00:00Z`);
+      return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0,10) === value;
+    };
+    if (Object.prototype.hasOwnProperty.call(data, "startsAt") && data.startsAt && !validDate(data.startsAt))
+      return json({ error: "Choose a valid start date from the calendar." }, 400);
+    if (Object.prototype.hasOwnProperty.call(data, "expiresAt") && !validDate(data.expiresAt))
+      return json({ error: "Choose a valid expiry date from the calendar." }, 400);
+    const updates = [], values = [];
+    if (Object.prototype.hasOwnProperty.call(data, "fullName")) { updates.push("full_name=?"); values.push(String(data.fullName || "").trim()); }
+    if (Object.prototype.hasOwnProperty.call(data, "username")) { updates.push("username=?"); values.push(String(data.username || "").trim()); }
+    if (Object.prototype.hasOwnProperty.call(data, "startsAt")) { updates.push("starts_at=?"); values.push(data.startsAt || null); }
+    if (Object.prototype.hasOwnProperty.call(data, "expiresAt")) { updates.push("expires_at=?"); values.push(data.expiresAt); }
+    if (Object.prototype.hasOwnProperty.call(data, "classType")) { updates.push("class_type=?"); values.push(data.classType); }
+    if (typeof data.active === "boolean") { updates.push("active=?"); values.push(data.active ? 1 : 0); }
+    if (data.approvalStatus === "approved" || data.approvalStatus === "rejected" || data.approvalStatus === "pending") {
+      updates.push("approval_status=?"); values.push(data.approvalStatus);
+    }
+    if (!updates.length) return json({ error: "No student changes were supplied." }, 400);
+    values.push(studentMatch[1]);
+    try {
+      await env.DB.prepare(`UPDATE users SET ${updates.join(", ")} WHERE id=? AND role='student'`).bind(...values).run();
+    } catch (e) {
+      return json({ error: "Could not update student. Check that the username is not already in use." }, 409);
+    }
+    const updated = await env.DB.prepare("SELECT id,full_name,username,starts_at,expires_at,active,approval_status FROM users WHERE id=?").bind(studentMatch[1]).first();
+    return json({ message: "Student updated.", student: safeUser(updated) });
   }
 
   const monthAccessMatch = path.match(/^\/api\/students\/([a-f0-9-]+)\/month-access$/);
