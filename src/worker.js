@@ -71,7 +71,7 @@ function safeUser(row) {
   return {
     id: row.id, fullName: row.full_name, username: row.username, role: row.role,
     classType: row.class_type, classCategory: row.class_category || row.class_type, startsAt: row.starts_at, expiresAt: row.expires_at,
-    active: !!row.active, approvalStatus: row.approval_status || "approved"
+    active: !!row.active, approvalStatus: row.approval_status || "approved", createdAt: row.created_at || null
   };
 }
 
@@ -89,13 +89,17 @@ async function handleApi(request, env) {
     const rows = await env.DB.prepare("SELECT setting_key, setting_value FROM site_settings").all();
     const settings = Object.fromEntries(rows.results.map(r => [r.setting_key, r.setting_value]));
     let prices = { vegetarian: 150, nonveg: 100, combined: 100, festive: 100, diwali: 100 };
-    let bankDetails = {};
+    let bankDetails = { bankName:"FNB/RMB", accountName:"Veronica Solomon", accountNumber:"63077468271", accountType:"Savings Account", branchCode:"250655", paymentReference:"Use your name as reference.", paymentInstructions:"Please send a screenshot of POP on this WhatsApp." };
     let advert = { enabled: false, title: "", message: "" };
     try { if (settings.class_prices) prices = { ...prices, ...JSON.parse(settings.class_prices) }; } catch {}
-    try { if (settings.bank_details) bankDetails = JSON.parse(settings.bank_details); } catch {}
+    try { if (settings.bank_details) bankDetails = { ...bankDetails, ...JSON.parse(settings.bank_details) }; } catch {}
     try { if (settings.homepage_advert) advert = { ...advert, ...JSON.parse(settings.homepage_advert) }; } catch {}
-    return json({ prices, contactNumber: settings.contact_number || "+27 62 987 4139", bankDetails, advert });
+    let adverts = []; try { adverts = JSON.parse(settings.homepage_adverts || "[]"); } catch {}
+    return json({ prices, contactNumber: settings.contact_number || "+27 62 987 4139", bankDetails, advert, adverts: adverts.filter(a => a.published).map(a => ({...a, imageUrl: "/api/adverts/" + a.imageKey})) });
   }
+
+  const advertImage=path.match(/^\/api\/adverts\/([a-zA-Z0-9._-]+)$/);
+  if(advertImage && method==="GET") { const row=await env.DB.prepare("SELECT setting_value FROM site_settings WHERE setting_key='homepage_adverts'").first(); let list=[];try{list=JSON.parse(row?.setting_value||"[]")}catch{}; if(!list.some(a=>a.imageKey===advertImage[1]))return json({error:"Advert not found."},404); const obj=await env.CARDS.get(advertImage[1]);if(!obj)return json({error:"Image not found."},404);const h=new Headers();obj.writeHttpMetadata(h);h.set("cache-control","public, max-age=300");h.set("x-content-type-options","nosniff");return new Response(obj.body,{headers:h}); }
 
   // TEMPORARY ADMIN PASSWORD RESET
   if (path === "/api/reset-admin" && method === "POST") {
@@ -213,6 +217,35 @@ async function handleApi(request, env) {
     return json({ message: "Website settings saved." });
   }
 
+  if (path === "/api/admin/adverts" && method === "GET") {
+    if (!requireAdmin(user)) return json({ error: "Administrator access required." }, 403);
+    const row = await env.DB.prepare("SELECT setting_value FROM site_settings WHERE setting_key='homepage_adverts'").first();
+    let adverts=[]; try { adverts=JSON.parse(row?.setting_value || "[]"); } catch {}
+    return json({ adverts });
+  }
+  if (path === "/api/admin/adverts" && method === "POST") {
+    if (!requireAdmin(user)) return json({ error: "Administrator access required." }, 403);
+    const form=await request.formData(); const file=form.get("image");
+    if (!file || typeof file !== "object" || !file.size) return json({error:"Choose an advert picture."},400);
+    const allowed={"image/jpeg":"jpg","image/png":"png","image/webp":"webp","image/gif":"gif"};
+    if (!allowed[file.type] || file.size>8*1024*1024) return json({error:"Use JPG, PNG, WEBP or GIF up to 8 MB."},400);
+    const title=String(form.get("title")||"").trim().slice(0,120); if(!title) return json({error:"Advert heading is required."},400);
+    const key=`advert-${id()}.${allowed[file.type]}`; await env.CARDS.put(key,file.stream(),{httpMetadata:{contentType:file.type}});
+    const row=await env.DB.prepare("SELECT setting_value FROM site_settings WHERE setting_key='homepage_adverts'").first(); let list=[]; try{list=JSON.parse(row?.setting_value||"[]")}catch{}
+    const advert={id:id(),title,message:String(form.get("message")||"").trim().slice(0,600),imageKey:key,published:true,createdAt:new Date().toISOString()}; list.unshift(advert);
+    await env.DB.prepare("INSERT INTO site_settings(setting_key,setting_value) VALUES('homepage_adverts',?) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value").bind(JSON.stringify(list)).run();
+    return json({message:"Advert uploaded and published.",advert},201);
+  }
+  const advertMatch=path.match(/^\/api\/admin\/adverts\/([a-f0-9-]+)$/);
+  if(advertMatch && ["PATCH","DELETE","PUT"].includes(method)){
+    if(!requireAdmin(user)) return json({error:"Administrator access required."},403);
+    const row=await env.DB.prepare("SELECT setting_value FROM site_settings WHERE setting_key='homepage_adverts'").first(); let list=[]; try{list=JSON.parse(row?.setting_value||"[]")}catch{}
+    const index=list.findIndex(a=>a.id===advertMatch[1]); if(index<0)return json({error:"Advert not found."},404);
+    if(method==="DELETE"){const [gone]=list.splice(index,1); if(gone.imageKey) await env.CARDS.delete(gone.imageKey);}
+    else if(method==="PUT") { const form=await request.formData(); const file=form.get("image"); const allowed={"image/jpeg":"jpg","image/png":"png","image/webp":"webp","image/gif":"gif"}; if(!file||!allowed[file.type]||file.size>8*1024*1024)return json({error:"Use JPG, PNG, WEBP or GIF up to 8 MB."},400); const key=`advert-${id()}.${allowed[file.type]}`; await env.CARDS.put(key,file.stream(),{httpMetadata:{contentType:file.type}}); const old=list[index].imageKey; list[index].imageKey=key; if(old)await env.CARDS.delete(old); }
+    else {const data=await bodyJson(request); if(typeof data.published==="boolean")list[index].published=data.published; if(data.title!==undefined)list[index].title=String(data.title).slice(0,120); if(data.message!==undefined)list[index].message=String(data.message).slice(0,600);}
+    await env.DB.prepare("UPDATE site_settings SET setting_value=? WHERE setting_key='homepage_adverts'").bind(JSON.stringify(list)).run(); return json({message:"Advert updated."});
+  }
   if (path === "/api/students" && method === "GET") {
     if (!requireAdmin(user)) return json({ error: "Administrator access required." }, 403);
     const rows = await env.DB.prepare("SELECT id,full_name,username,role,class_type,class_category,starts_at,expires_at,active,approval_status,created_at FROM users WHERE role='student' ORDER BY full_name").all();
@@ -249,13 +282,13 @@ async function handleApi(request, env) {
     const allowedClass = !data.classType || ["veg","nonveg","both"].includes(data.classType);
     if (!allowedClass) return json({ error: "Invalid class type." }, 400);
     await env.DB.prepare(`UPDATE users SET
-      expires_at=COALESCE(?,expires_at),
-      class_type=COALESCE(?,class_type),
+      full_name=COALESCE(?,full_name), username=COALESCE(?,username), starts_at=COALESCE(?,starts_at), expires_at=COALESCE(?,expires_at),
+      class_type=COALESCE(?,class_type), class_category=COALESCE(?,class_category),
       active=COALESCE(?,active), approval_status=COALESCE(?,approval_status)
       WHERE id=? AND role='student'`)
-      .bind(data.expiresAt || null, data.classType || null,
+      .bind(data.fullName ? String(data.fullName).trim() : null, data.username ? String(data.username).trim() : null, data.startsAt || null, data.expiresAt || null, data.classType || null, data.classCategory || null,
         typeof data.active === "boolean" ? (data.active ? 1 : 0) : null,
-        data.approvalStatus === "approved" ? "approved" : null, studentMatch[1]).run();
+        ["approved","rejected"].includes(data.approvalStatus) ? data.approvalStatus : null, studentMatch[1]).run();
     return json({ message: "Student updated." });
   }
 
@@ -331,6 +364,14 @@ async function handleApi(request, env) {
   }
 
   const lessonMatch = path.match(/^\/api\/lessons\/([a-f0-9-]+)$/);
+  if (lessonMatch && method === "PATCH") {
+    if (!requireAdmin(user)) return json({ error: "Administrator access required." }, 403);
+    const data=await bodyJson(request); const existing=await env.DB.prepare("SELECT id FROM lessons WHERE id=?").bind(lessonMatch[1]).first(); if(!existing)return json({error:"Lesson not found."},404);
+    const category=String(data.classCategory||""); const mapped=({vegetarian:"veg",nonveg:"nonveg",combined:"both",festive:"both",diwali:"both"})[category];
+    if(data.classCategory && !mapped)return json({error:"Invalid class category."},400);
+    await env.DB.prepare("UPDATE lessons SET title=COALESCE(?,title),description=COALESCE(?,description),recipe_text=COALESCE(?,recipe_text),video_url=COALESCE(?,video_url),month_key=COALESCE(?,month_key),class_category=COALESCE(?,class_category),category=COALESCE(?,category),updated_at=CURRENT_TIMESTAMP WHERE id=?")
+      .bind(data.title??null,data.description??null,data.recipeText??null,data.videoUrl??null,data.monthKey??null,category||null,mapped||null,lessonMatch[1]).run(); return json({message:"Lesson updated."});
+  }
   if (lessonMatch && method === "DELETE") {
     if (!requireAdmin(user)) return json({ error: "Administrator access required." }, 403);
     const lesson = await env.DB.prepare("SELECT card_key FROM lessons WHERE id=?").bind(lessonMatch[1]).first();
