@@ -84,6 +84,19 @@ async function handleApi(request, env) {
     return json({ ok: true, service: "La'Dream Kitchen Online Classes" });
   }
 
+  // Public pricing, contact, banking instructions and homepage advert.
+  if (path === "/api/public-settings" && method === "GET") {
+    const rows = await env.DB.prepare("SELECT setting_key, setting_value FROM site_settings").all();
+    const settings = Object.fromEntries(rows.results.map(r => [r.setting_key, r.setting_value]));
+    let prices = { vegetarian: 150, nonveg: 100, combined: 100, festive: 100, diwali: 100 };
+    let bankDetails = {};
+    let advert = { enabled: false, title: "", message: "" };
+    try { if (settings.class_prices) prices = { ...prices, ...JSON.parse(settings.class_prices) }; } catch {}
+    try { if (settings.bank_details) bankDetails = JSON.parse(settings.bank_details); } catch {}
+    try { if (settings.homepage_advert) advert = { ...advert, ...JSON.parse(settings.homepage_advert) }; } catch {}
+    return json({ prices, contactNumber: settings.contact_number || "+27 62 987 4139", bankDetails, advert });
+  }
+
   // TEMPORARY ADMIN PASSWORD RESET
   if (path === "/api/reset-admin" && method === "POST") {
     const data = await bodyJson(request);
@@ -180,6 +193,25 @@ async function handleApi(request, env) {
     return json({ user: safeUser(user), expired: !!user.expired });
   }
   if (!user || user.expired) return json({ error: "Please sign in with an active account." }, 401);
+
+  if (path === "/api/admin/settings" && method === "PUT") {
+    if (!requireAdmin(user)) return json({ error: "Administrator access required." }, 403);
+    const data = await bodyJson(request);
+    const priceKeys = ["vegetarian", "nonveg", "combined", "festive", "diwali"];
+    const prices = {};
+    for (const key of priceKeys) {
+      const value = Number(data.prices?.[key]);
+      if (!Number.isFinite(value) || value < 0 || value > 100000) return json({ error: "Enter a valid monthly price for every class." }, 400);
+      prices[key] = Math.round(value * 100) / 100;
+    }
+    const bank = data.bankDetails || {};
+    const bankDetails = { bankName: String(bank.bankName || "").trim().slice(0,100), accountName: String(bank.accountName || "").trim().slice(0,120), accountNumber: String(bank.accountNumber || "").trim().slice(0,50), accountType: String(bank.accountType || "").trim().slice(0,60), branchCode: String(bank.branchCode || "").trim().slice(0,30), paymentReference: String(bank.paymentReference || "").trim().slice(0,100), paymentInstructions: String(bank.paymentInstructions || "").trim().slice(0,500) };
+    const advert = { enabled: !!data.advert?.enabled, title: String(data.advert?.title || "").trim().slice(0,120), message: String(data.advert?.message || "").trim().slice(0,600) };
+    const contactNumber = String(data.contactNumber || "+27 62 987 4139").trim().slice(0,40);
+    const entries = [["class_prices", JSON.stringify(prices)], ["bank_details", JSON.stringify(bankDetails)], ["homepage_advert", JSON.stringify(advert)], ["contact_number", contactNumber]];
+    for (const [key, value] of entries) await env.DB.prepare("INSERT INTO site_settings (setting_key,setting_value) VALUES (?,?) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value").bind(key, value).run();
+    return json({ message: "Website settings saved." });
+  }
 
   if (path === "/api/students" && method === "GET") {
     if (!requireAdmin(user)) return json({ error: "Administrator access required." }, 403);
