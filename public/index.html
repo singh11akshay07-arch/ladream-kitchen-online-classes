@@ -38,12 +38,15 @@
     </div>
     <div class="hero-mark"><img src="/assets/ladream-kitchen-logo.jpg" alt="La'Dream Kitchen"></div>
   </section>
+  <section id="homeAdvert" class="section" hidden><div class="section-heading"><p class="eyebrow">LA’DREAM SPECIAL</p><h2 id="advertTitle"></h2><p id="advertMessage"></p></div></section>
   <section class="section" id="classes">
     <div class="section-heading"><p class="eyebrow">CHOOSE YOUR LEARNING PATH</p><h2>Our online class options</h2><p>Create an account to register your interest. Your account will be available after administrator approval.</p></div>
     <div class="class-grid">
-      <article class="class-card"><span class="class-icon">🥬</span><h3>Vegetarian</h3><p>Access vegetarian recipe cards and video lessons.</p></article>
-      <article class="class-card"><span class="class-icon">🍗</span><h3>Non-Vegetarian</h3><p>Explore meat, chicken, seafood and more.</p></article>
-      <article class="class-card featured"><span class="class-icon">🍽️</span><h3>Combined</h3><p>Access both the vegetarian and non-vegetarian lesson collections.</p></article>
+      <article class="class-card"><span class="class-icon">🥬</span><h3>Vegetarian</h3><p>Access vegetarian recipe cards and video lessons.</p><strong id="price-vegetarian">R150 / month</strong></article>
+      <article class="class-card"><span class="class-icon">🍗</span><h3>Non-Vegetarian</h3><p>Explore meat, chicken, seafood and more.</p><strong id="price-nonveg">R100 / month</strong></article>
+      <article class="class-card featured"><span class="class-icon">🍽️</span><h3>Combined</h3><p>Access both the vegetarian and non-vegetarian lesson collections.</p><strong id="price-combined">R100 / month</strong></article>
+    <article class="class-card"><span class="class-icon">🎄</span><h3>Festive Cooking</h3><p>Seasonal cooking inspiration and lessons.</p><strong id="price-festive">R100 / month</strong></article>
+      <article class="class-card"><span class="class-icon">🪔</span><h3>Diwali Cooking</h3><p>Special recipes and festive cooking lessons.</p><strong id="price-diwali">R100 / month</strong></article>
     </div>
   </section>
   <section class="split-section" id="how">
@@ -52,6 +55,9 @@
   </section>
   <section class="cta"><p class="eyebrow">READY TO GET STARTED?</p><h2>Let's make something delicious.</h2><p>Ready to join? Create your student account and wait for approval from La'Dream Kitchen.</p><a class="button button-light" href="/signup.html">Sign Up Now</a></section>
 </main>
-<footer><span>© <span id="year"></span> La'Dream Kitchen by Jenny</span><span>Cooking • Baking • Learning</span><a href="/login.html">Student Login</a></footer>
-<script>document.getElementById('year').textContent=new Date().getFullYear()</script>
+<footer><span>© <span id="year"></span> La'Dream Kitchen by Jenny</span><span>Cooking • Baking • Learning</span><span>Contact: <a id="footerPhone" href="https://wa.me/27629874139">+27 62 987 4139</a></span><a href="/login.html">Student Login</a></footer>
+<script>
+document.getElementById('year').textContent=new Date().getFullYear();
+(async()=>{try{const r=await fetch('/api/public-settings');if(!r.ok)return;const s=await r.json();for(const k of ['vegetarian','nonveg','combined','festive','diwali']){const el=document.getElementById('price-'+k);if(el)el.textContent='R'+Number(s.prices?.[k]??(k==='vegetarian'?150:100)).toLocaleString('en-ZA')+' / month';}const phone=s.contactNumber||'+27 62 987 4139';const link=document.getElementById('footerPhone');if(link){link.textContent=phone;link.href='https://wa.me/'+phone.replace(/\D/g,'');}if(s.advert?.enabled&&(s.advert.title||s.advert.message)){document.getElementById('advertTitle').textContent=s.advert.title;document.getElementById('advertMessage').textContent=s.advert.message;document.getElementById('homeAdvert').hidden=false;}}catch(e){}})();
+</script>
 <script src="/install.js" defer></script></body></html>

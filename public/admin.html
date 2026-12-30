@@ -14,6 +14,18 @@
 <label>Video URL<input name="videoUrl" type="url" placeholder="Paste Cloudflare Stream or video link"></label>
 <button class="button" type="submit">Publish lesson</button><p id="lessonMessage" class="message"></p></form></section>
 </div>
+<section class="panel list-panel"><h2>Website settings</h2><p>Update class prices, payment details, contact number and the advert shown on the homepage.</p><form id="siteSettingsForm" class="stack-form">
+<div class="two-col">
+<label>Vegetarian monthly price (R)<input name="price_vegetarian" type="number" min="0" step="0.01" value="150" required></label>
+<label>Non-Vegetarian monthly price (R)<input name="price_nonveg" type="number" min="0" step="0.01" value="100" required></label>
+<label>Combined monthly price (R)<input name="price_combined" type="number" min="0" step="0.01" value="100" required></label>
+<label>Festive monthly price (R)<input name="price_festive" type="number" min="0" step="0.01" value="100" required></label>
+<label>Diwali monthly price (R)<input name="price_diwali" type="number" min="0" step="0.01" value="100" required></label>
+<label>Contact / WhatsApp number<input name="contactNumber" value="+27 62 987 4139" required></label>
+</div><h3>Banking details shown during sign-up</h3>
+<label>Bank name<input name="bankName"></label><label>Account holder name<input name="accountName"></label><label>Account number<input name="accountNumber" inputmode="numeric"></label><div class="two-col"><label>Account type<input name="accountType" placeholder="Cheque / Savings"></label><label>Branch code<input name="branchCode"></label></div><label>Payment reference<input name="paymentReference" placeholder="Student full name + class"></label><label>Payment instructions<textarea name="paymentInstructions" rows="3" placeholder="Add any payment instructions for students"></textarea></label>
+<h3>Homepage advert</h3><label><span><input name="advertEnabled" type="checkbox" style="width:auto"> Show advert on homepage</span></label><label>Advert heading<input name="advertTitle" maxlength="120" placeholder="e.g. January cooking class enrolment"></label><label>Advert message<textarea name="advertMessage" rows="3" maxlength="600" placeholder="Write the promotion or announcement shown on the homepage"></textarea></label>
+<button class="button" type="submit">Save website settings</button><p id="settingsMessage" class="message" role="status"></p></form></section>
 <section class="panel list-panel"><div class="panel-heading"><h2>Student accounts</h2><button id="refresh" class="button button-outline button-small">Refresh list</button></div><div class="table-wrap"><table><thead><tr><th>Student</th><th>Username</th><th>Class</th><th>Starts</th><th>Expires</th><th>Status</th><th>Manage</th></tr></thead><tbody id="students"></tbody></table></div><p id="listMessage" class="message"></p></section>
 <section class="panel list-panel"><h2>Published lessons</h2><div id="lessonsList" class="admin-lessons"></div></section>
 </main><script src="/admin.js"></script><script src="/install.js" defer></script></body></html>
