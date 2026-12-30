@@ -71,7 +71,7 @@ function safeUser(row) {
   return {
     id: row.id, fullName: row.full_name, username: row.username, role: row.role,
     classType: row.class_type, classCategory: row.class_category || row.class_type, startsAt: row.starts_at, expiresAt: row.expires_at,
-    active: !!row.active
+    active: !!row.active, approvalStatus: row.approval_status || "approved"
   };
 }
 
@@ -132,9 +132,26 @@ async function handleApi(request, env) {
     return json({ message: "Administrator created. Delete ADMIN_SETUP_KEY now." }, 201);
   }
 
+  if (path === "/api/register" && method === "POST") {
+    const data = await bodyJson(request);
+    const fullName = String(data.fullName || "").trim();
+    const username = String(data.username || "").trim();
+    const password = String(data.password || "");
+    const classCategory = String(data.classCategory || "");
+    const legacyType = ({vegetarian:"veg", nonveg:"nonveg", combined:"both", festive:"both", diwali:"both"})[classCategory];
+    if (fullName.length < 2 || fullName.length > 100 || !/^[a-zA-Z0-9._-]{3,30}$/.test(username) || password.length < 10 || password.length > 128 || !legacyType)
+      return json({ error: "Enter your name, a valid username, a password of at least 10 characters, and a class." }, 400);
+    try {
+      await env.DB.prepare("INSERT INTO users (id,full_name,username,password_hash,role,class_type,class_category,active,approval_status) VALUES (?,?,?,?, 'student',?,?,0,'pending')")
+        .bind(id(), fullName, username, await hashPassword(password), legacyType, classCategory).run();
+    } catch (e) { return json({ error: "That username is already registered. Please choose another." }, 409); }
+    return json({ message: "Registration submitted. La’Dream Kitchen must approve your account before you can sign in." }, 201);
+  }
+
   if (path === "/api/login" && method === "POST") {
     const data = await bodyJson(request);
     const user = await env.DB.prepare("SELECT * FROM users WHERE username=? COLLATE NOCASE").bind(String(data.username || "").trim()).first();
+    if (user && user.approval_status === "pending") return json({ error: "Your registration is waiting for La’Dream Kitchen admin approval." }, 403);
     if (!user || !user.active || !(await verifyPassword(String(data.password || ""), user.password_hash))) {
       return json({ error: "Username or password is incorrect, or the account is inactive." }, 401);
     }
@@ -166,7 +183,7 @@ async function handleApi(request, env) {
 
   if (path === "/api/students" && method === "GET") {
     if (!requireAdmin(user)) return json({ error: "Administrator access required." }, 403);
-    const rows = await env.DB.prepare("SELECT id,full_name,username,role,class_type,class_category,starts_at,expires_at,active,created_at FROM users WHERE role='student' ORDER BY full_name").all();
+    const rows = await env.DB.prepare("SELECT id,full_name,username,role,class_type,class_category,starts_at,expires_at,active,approval_status,created_at FROM users WHERE role='student' ORDER BY full_name").all();
     return json({ students: rows.results.map(safeUser) });
   }
 
@@ -202,10 +219,11 @@ async function handleApi(request, env) {
     await env.DB.prepare(`UPDATE users SET
       expires_at=COALESCE(?,expires_at),
       class_type=COALESCE(?,class_type),
-      active=COALESCE(?,active)
+      active=COALESCE(?,active), approval_status=COALESCE(?,approval_status)
       WHERE id=? AND role='student'`)
       .bind(data.expiresAt || null, data.classType || null,
-        typeof data.active === "boolean" ? (data.active ? 1 : 0) : null, studentMatch[1]).run();
+        typeof data.active === "boolean" ? (data.active ? 1 : 0) : null,
+        data.approvalStatus === "approved" ? "approved" : null, studentMatch[1]).run();
     return json({ message: "Student updated." });
   }
 
