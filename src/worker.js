@@ -70,7 +70,7 @@ async function bodyJson(request) {
 function safeUser(row) {
   return {
     id: row.id, fullName: row.full_name, username: row.username, role: row.role,
-    classType: row.class_type, classCategory: row.class_category || row.class_type, startsAt: row.starts_at, expiresAt: row.expires_at,
+    classType: row.class_type, classCategory: row.class_category || row.class_type, startsAt: row.starts_at, expiresAt: row.expires_at, createdAt: row.created_at,
     active: !!row.active, approvalStatus: row.approval_status || "approved"
   };
 }
