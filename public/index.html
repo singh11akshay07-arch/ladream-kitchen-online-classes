@@ -38,7 +38,7 @@
     </div>
     <div class="hero-mark"><img src="/assets/ladream-kitchen-logo.jpg" alt="La'Dream Kitchen"></div>
   </section>
-  <section id="homeAdvert" class="section" hidden><div class="section-heading"><p class="eyebrow">LA’DREAM SPECIAL</p><h2 id="advertTitle"></h2><p id="advertMessage"></p></div></section>
+  <section id="homeAdvert" class="section" hidden><div class="section-heading"><p class="eyebrow">LA’DREAM SPECIAL</p><h2>Featured promotions</h2></div><div id="homeAdvertList" class="home-advert-grid"></div></section>
   <section class="section" id="classes">
     <div class="section-heading"><p class="eyebrow">CHOOSE YOUR LEARNING PATH</p><h2>Our online class options</h2><p>Create an account to register your interest. Your account will be available after administrator approval.</p></div>
     <div class="class-grid">
@@ -58,6 +58,6 @@
 <footer><span>© <span id="year"></span> La'Dream Kitchen by Jenny</span><span>Cooking • Baking • Learning</span><span>Contact: <a id="footerPhone" href="https://wa.me/27629874139">+27 62 987 4139</a></span><a href="/login.html">Student Login</a></footer>
 <script>
 document.getElementById('year').textContent=new Date().getFullYear();
-(async()=>{try{const r=await fetch('/api/public-settings');if(!r.ok)return;const s=await r.json();for(const k of ['vegetarian','nonveg','combined','festive','diwali']){const el=document.getElementById('price-'+k);if(el)el.textContent='R'+Number(s.prices?.[k]??(k==='vegetarian'?150:100)).toLocaleString('en-ZA')+' / month';}const phone=s.contactNumber||'+27 62 987 4139';const link=document.getElementById('footerPhone');if(link){link.textContent=phone;link.href='https://wa.me/'+phone.replace(/\D/g,'');}if(s.advert?.enabled&&(s.advert.title||s.advert.message)){document.getElementById('advertTitle').textContent=s.advert.title;document.getElementById('advertMessage').textContent=s.advert.message;document.getElementById('homeAdvert').hidden=false;}}catch(e){}})();
+(async()=>{try{const r=await fetch('/api/public-settings');if(!r.ok)return;const s=await r.json();for(const k of ['vegetarian','nonveg','combined','festive','diwali']){const el=document.getElementById('price-'+k);if(el)el.textContent='R'+Number(s.prices?.[k]??(k==='vegetarian'?150:100)).toLocaleString('en-ZA')+' / month';}const phone=s.contactNumber||'+27 62 987 4139';const link=document.getElementById('footerPhone');if(link){link.textContent=phone;link.href='https://wa.me/'+phone.replace(/\D/g,'');}if(s.adverts?.length){document.getElementById('homeAdvertList').innerHTML=s.adverts.map(a=>`<a class="home-advert-card" href="https://wa.me/${phone.replace(/\D/g,'')}"><img src="${a.imageUrl}" alt="${String(a.title||'La’Dream promotion').replace(/[&<>\"']/g,'')}"><div><h3>${String(a.title||'').replace(/[&<>\"']/g,'')}</h3><p>${String(a.message||'').replace(/[&<>\"']/g,'')}</p><strong>Enquire on WhatsApp →</strong></div></a>`).join('');document.getElementById('homeAdvert').hidden=false;}}catch(e){}})();
 </script>
 <script src="/install.js" defer></script></body></html>
